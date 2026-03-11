@@ -1,0 +1,959 @@
+{
+  "datasets": [
+    {
+      "name": "ds_kpi",
+      "displayName": "KPI Overview",
+      "queryLines": [
+        "SELECT * FROM kpi_overview"
+      ]
+    },
+    {
+      "name": "ds_inventory",
+      "displayName": "Dashboard Inventory",
+      "queryLines": [
+        "SELECT dashboard_url, report_name, created_by, modified_by, days_since_last_access, distinct_users_last_180_days, total_views_last_180_days, avg_query_duration_ms, datasources, lifecycle_state, publish_status, dashboard_id FROM vw_dashboard_inventory ORDER BY total_views_last_180_days DESC"
+      ]
+    },
+    {
+      "name": "ds_usage_ts",
+      "displayName": "Usage Time Series",
+      "queryLines": [
+        "SELECT ts.dashboard_id, d.dashboard_name, ts.usage_date, ts.views, ts.distinct_users, ts.avg_duration_ms FROM vw_dashboard_usage_timeseries ts LEFT JOIN dim_dashboards d ON ts.dashboard_id = d.dashboard_id ORDER BY ts.usage_date"
+      ]
+    },
+    {
+      "name": "ds_lineage",
+      "displayName": "Data Lineage",
+      "queryLines": [
+        "SELECT upstream_object, upstream_type, downstream_dashboard_id, downstream_dashboard_name, downstream_type FROM vw_dashboard_lineage GROUP BY 1, 2, 3, 4, 5 ORDER BY downstream_dashboard_name, upstream_object LIMIT 1000"
+      ]
+    },
+    {
+      "name": "ds_usage_dist",
+      "displayName": "Usage Distribution",
+      "queryLines": [
+        "SELECT   CASE     WHEN days_since_last_access < 0 THEN 'Never Accessed'     WHEN days_since_last_access <= 7 THEN 'Last 7 days'     WHEN days_since_last_access <= 30 THEN 'Last 30 days'     WHEN days_since_last_access <= 90 THEN 'Last 90 days'     WHEN days_since_last_access <= 180 THEN 'Last 180 days'     ELSE 'Over 180 days'   END AS access_recency,   COUNT(*) AS dashboard_count FROM vw_dashboard_inventory GROUP BY 1"
+      ]
+    },
+    {
+      "name": "ds_top_users",
+      "displayName": "Top Dashboard Users",
+      "queryLines": [
+        "SELECT user_name, COUNT(DISTINCT dashboard_id) AS dashboards_accessed, COUNT(*) AS total_views, MAX(access_ts) AS last_activity FROM fact_dashboard_usage WHERE access_ts >= date_sub(current_date(), 180) GROUP BY user_name ORDER BY total_views DESC LIMIT 20"
+      ]
+    },
+    {
+      "name": "ds_clusters",
+      "displayName": "Similarity Clusters",
+      "queryLines": [
+        "SELECT dashboard_name, dashboard_id, similar_dashboards, avg_similarity, max_similarity, top_similar FROM vw_dashboard_clusters ORDER BY similar_dashboards DESC"
+      ]
+    },
+    {
+      "name": "ds_similarity",
+      "displayName": "Similarity Pairs",
+      "queryLines": [
+        "SELECT dashboard_name_a, dashboard_name_b, combined_similarity, dataset_similarity, column_similarity, widget_type_similarity, shared_datasets, shared_columns, shared_widget_types, top_shared_columns FROM dashboard_similarity WHERE combined_similarity >= 0.1 ORDER BY combined_similarity DESC LIMIT 500"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "page_overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_overview",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Dashboard Governance & Inventory\n",
+                "Overview of all Lakeview dashboards, their usage, and data lineage."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_total",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpi",
+                  "fields": [
+                    {
+                      "name": "total_reports",
+                      "expression": "`total_reports`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Total Dashboards",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_reports",
+                  "displayName": "Total Dashboards"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_with",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpi",
+                  "fields": [
+                    {
+                      "name": "reports_with_usage",
+                      "expression": "`reports_with_usage`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "With Usage (180d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "reports_with_usage",
+                  "displayName": "With Usage"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_without",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpi",
+                  "fields": [
+                    {
+                      "name": "reports_without_usage",
+                      "expression": "`reports_without_usage`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Without Usage (180d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "reports_without_usage",
+                  "displayName": "Without Usage"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_users",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpi",
+                  "fields": [
+                    {
+                      "name": "distinct_active_users",
+                      "expression": "`distinct_active_users`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Active Users (180d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "distinct_active_users",
+                  "displayName": "Active Users"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "usage_dist_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_usage_dist",
+                  "fields": [
+                    {
+                      "name": "access_recency",
+                      "expression": "`access_recency`"
+                    },
+                    {
+                      "name": "dashboard_count",
+                      "expression": "`dashboard_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Dashboard Usage Distribution",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "access_recency",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Access Recency"
+                },
+                "y": {
+                  "fieldName": "dashboard_count",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Dashboards"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "inventory_tbl",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_inventory",
+                  "fields": [
+                    {
+                      "name": "report_name",
+                      "expression": "`report_name`"
+                    },
+                    {
+                      "name": "days_since_last_access",
+                      "expression": "`days_since_last_access`"
+                    },
+                    {
+                      "name": "distinct_users_last_180_days",
+                      "expression": "`distinct_users_last_180_days`"
+                    },
+                    {
+                      "name": "total_views_last_180_days",
+                      "expression": "`total_views_last_180_days`"
+                    },
+                    {
+                      "name": "datasources",
+                      "expression": "`datasources`"
+                    },
+                    {
+                      "name": "dashboard_url",
+                      "expression": "`dashboard_url`"
+                    },
+                    {
+                      "name": "dashboard_id",
+                      "expression": "`dashboard_id`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Dashboard Inventory",
+                "showTitle": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "report_name",
+                    "displayName": "Report Name"
+                  },
+                  {
+                    "fieldName": "days_since_last_access",
+                    "displayName": "Days Since Access"
+                  },
+                  {
+                    "fieldName": "distinct_users_last_180_days",
+                    "displayName": "Users (180d)"
+                  },
+                  {
+                    "fieldName": "total_views_last_180_days",
+                    "displayName": "Views (180d)"
+                  },
+                  {
+                    "fieldName": "datasources",
+                    "displayName": "Data Sources"
+                  },
+                  {
+                    "fieldName": "dashboard_url",
+                    "displayName": "URL"
+                  },
+                  {
+                    "fieldName": "dashboard_id",
+                    "displayName": "Dashboard ID"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "top_users_tbl",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_top_users",
+                  "fields": [
+                    {
+                      "name": "user_name",
+                      "expression": "`user_name`"
+                    },
+                    {
+                      "name": "dashboards_accessed",
+                      "expression": "`dashboards_accessed`"
+                    },
+                    {
+                      "name": "total_views",
+                      "expression": "`total_views`"
+                    },
+                    {
+                      "name": "last_activity",
+                      "expression": "`last_activity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Top Dashboard Users (180d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "user_name",
+                    "displayName": "User"
+                  },
+                  {
+                    "fieldName": "dashboards_accessed",
+                    "displayName": "Dashboards"
+                  },
+                  {
+                    "fieldName": "total_views",
+                    "displayName": "Total Views"
+                  },
+                  {
+                    "fieldName": "last_activity",
+                    "displayName": "Last Active"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 8,
+            "width": 2,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "page_usage",
+      "displayName": "Usage Deep Dive",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_usage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Usage Deep Dive\n",
+                "Time-series view of dashboard usage. Use the filter to select a dashboard."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dashboard_name_filter",
+            "queries": [
+              {
+                "name": "filter_dashboard_name",
+                "query": {
+                  "datasetName": "ds_usage_ts",
+                  "fields": [
+                    {
+                      "name": "dashboard_name",
+                      "expression": "`dashboard_name`"
+                    },
+                    {
+                      "name": "dashboard_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "frame": {
+                "title": "Dashboard Name",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "dashboard_name",
+                    "displayName": "Dashboard Name",
+                    "queryName": "filter_dashboard_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "views_line",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_usage_ts",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "views",
+                      "expression": "`views`"
+                    },
+                    {
+                      "name": "dashboard_name",
+                      "expression": "`dashboard_name`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Dashboard Views Over Time",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Date"
+                },
+                "y": {
+                  "fieldName": "views",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Views"
+                },
+                "color": {
+                  "fieldName": "dashboard_name",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Dashboard"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "users_line",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_usage_ts",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "distinct_users",
+                      "expression": "`distinct_users`"
+                    },
+                    {
+                      "name": "dashboard_name",
+                      "expression": "`dashboard_name`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Distinct Users Over Time",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Date"
+                },
+                "y": {
+                  "fieldName": "distinct_users",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Distinct Users"
+                },
+                "color": {
+                  "fieldName": "dashboard_name",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Dashboard"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "page_lineage",
+      "displayName": "Data Lineage",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_lineage",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Data Lineage\n",
+                "Shows which upstream datasets and tables feed each dashboard. Derived from Unity Catalog lineage system tables."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "lineage_tbl",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_lineage",
+                  "fields": [
+                    {
+                      "name": "downstream_dashboard_name",
+                      "expression": "`downstream_dashboard_name`"
+                    },
+                    {
+                      "name": "upstream_object",
+                      "expression": "`upstream_object`"
+                    },
+                    {
+                      "name": "upstream_type",
+                      "expression": "`upstream_type`"
+                    },
+                    {
+                      "name": "downstream_type",
+                      "expression": "`downstream_type`"
+                    },
+                    {
+                      "name": "downstream_dashboard_id",
+                      "expression": "`downstream_dashboard_id`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Dashboard Data Lineage",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "downstream_dashboard_name",
+                    "displayName": "Dashboard"
+                  },
+                  {
+                    "fieldName": "upstream_object",
+                    "displayName": "Upstream Dataset"
+                  },
+                  {
+                    "fieldName": "upstream_type",
+                    "displayName": "Dataset Type"
+                  },
+                  {
+                    "fieldName": "downstream_type",
+                    "displayName": "Consumer Type"
+                  },
+                  {
+                    "fieldName": "downstream_dashboard_id",
+                    "displayName": "Dashboard ID"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "page_similarity",
+      "displayName": "Similarity",
+      "layout": [
+        {
+          "widget": {
+            "name": "title_similarity",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Dashboard Similarity\n",
+                "Dashboards grouped by similarity based on shared qualified columns (from column lineage), shared upstream datasets, and widget types."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "clusters_tbl",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_clusters",
+                  "fields": [
+                    {
+                      "name": "dashboard_name",
+                      "expression": "`dashboard_name`"
+                    },
+                    {
+                      "name": "similar_dashboards",
+                      "expression": "`similar_dashboards`"
+                    },
+                    {
+                      "name": "avg_similarity",
+                      "expression": "`avg_similarity`"
+                    },
+                    {
+                      "name": "max_similarity",
+                      "expression": "`max_similarity`"
+                    },
+                    {
+                      "name": "top_similar",
+                      "expression": "`top_similar`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Dashboard Clusters (similarity >= 0.2)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dashboard_name",
+                    "displayName": "Dashboard"
+                  },
+                  {
+                    "fieldName": "similar_dashboards",
+                    "displayName": "Similar Count"
+                  },
+                  {
+                    "fieldName": "avg_similarity",
+                    "displayName": "Avg Similarity"
+                  },
+                  {
+                    "fieldName": "max_similarity",
+                    "displayName": "Max Similarity"
+                  },
+                  {
+                    "fieldName": "top_similar",
+                    "displayName": "Top Similar Dashboards"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "similarity_tbl",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_similarity",
+                  "fields": [
+                    {
+                      "name": "dashboard_name_a",
+                      "expression": "`dashboard_name_a`"
+                    },
+                    {
+                      "name": "dashboard_name_b",
+                      "expression": "`dashboard_name_b`"
+                    },
+                    {
+                      "name": "combined_similarity",
+                      "expression": "`combined_similarity`"
+                    },
+                    {
+                      "name": "dataset_similarity",
+                      "expression": "`dataset_similarity`"
+                    },
+                    {
+                      "name": "column_similarity",
+                      "expression": "`column_similarity`"
+                    },
+                    {
+                      "name": "widget_type_similarity",
+                      "expression": "`widget_type_similarity`"
+                    },
+                    {
+                      "name": "shared_datasets",
+                      "expression": "`shared_datasets`"
+                    },
+                    {
+                      "name": "shared_columns",
+                      "expression": "`shared_columns`"
+                    },
+                    {
+                      "name": "shared_widget_types",
+                      "expression": "`shared_widget_types`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Pairwise Similarity Scores",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dashboard_name_a",
+                    "displayName": "Dashboard A"
+                  },
+                  {
+                    "fieldName": "dashboard_name_b",
+                    "displayName": "Dashboard B"
+                  },
+                  {
+                    "fieldName": "combined_similarity",
+                    "displayName": "Combined Score"
+                  },
+                  {
+                    "fieldName": "dataset_similarity",
+                    "displayName": "Dataset Sim"
+                  },
+                  {
+                    "fieldName": "column_similarity",
+                    "displayName": "Column Sim"
+                  },
+                  {
+                    "fieldName": "widget_type_similarity",
+                    "displayName": "Widget Sim"
+                  },
+                  {
+                    "fieldName": "shared_datasets",
+                    "displayName": "Shared Datasets"
+                  },
+                  {
+                    "fieldName": "shared_columns",
+                    "displayName": "Shared Columns"
+                  },
+                  {
+                    "fieldName": "shared_widget_types",
+                    "displayName": "Shared Widgets"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ]
+}

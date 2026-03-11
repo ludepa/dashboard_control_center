@@ -1,0 +1,31 @@
+bundle:
+  name: dashboard-governance
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: "Unity Catalog name for governance tables"
+    default: "marketing"
+  schema:
+    description: "Schema name for governance tables"
+    default: "bronze"
+  warehouse_id:
+    description: "SQL Warehouse ID for queries and dashboard (required)"
+    default: "289198a522120e1f"
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      profile: default
+
+  prod:
+    mode: production
+    workspace:
+      profile: default
+    variables:
+      catalog: "dashboard_governance"
+      schema: "reporting"
